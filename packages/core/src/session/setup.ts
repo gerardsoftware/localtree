@@ -16,6 +16,23 @@ import { foreground } from "@localtree/support/process/foreground";
 import type { ExecutionOptions } from "@localtree/support/process/run";
 import { Terminal } from "@localtree/support/ui";
 
+const ViteAllowedHosts = "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS";
+
+function allowViteHost(env: Record<string, string>, url?: string) {
+  if (!url) {
+    return env;
+  }
+  const hostname = new URL(url).hostname;
+  const existing = (env[ViteAllowedHosts] ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (existing.some((entry) => entry.toLowerCase() === hostname)) {
+    return env;
+  }
+  return { ...env, [ViteAllowedHosts]: [...existing, hostname].join(",") };
+}
+
 interface Runtime {
   journal: Journal;
   processes: Execution;
@@ -172,13 +189,15 @@ export const setup = Effect.fn("Session.setup")(function* (
           return yield* Effect.fail(new Error(`Build for ${key} exited ${code}`));
         }
       }
+      const publicUrl =
+        tunnel && Object.hasOwn(tunnel.publicUrls, key) ? tunnel.publicUrls[key] : undefined;
       return {
         key,
         command:
           wrapper && service.hostname && Array.isArray(command)
             ? [wrapper, ...command.slice(1)]
             : command,
-        options: settings,
+        options: { ...settings, env: allowViteHost(settings.env, publicUrl) },
         dependsOn: service.dependsOn,
         ready: service.ready,
         portlessCa,

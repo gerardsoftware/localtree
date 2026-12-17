@@ -12,12 +12,12 @@ describe("service sessions", () => {
     const { root, run, store } = await fixture();
     await writeConfig(root, {
       name: "studio",
-      env: { FRONTEND: "${web.url}", MODE: "base" },
+      env: { FRONTEND: "${web.url}", FRONTEND_HOST: "${web.hostname}", MODE: "base" },
       services: {
         web: {
           path: "web",
           primary: true,
-          env: { PUBLIC_API: "${backend.url}/v1" },
+          env: { PUBLIC_API: "${backend.url}/v1", BACKEND_HOST: "${backend.hostname}" },
           run: "node server.cjs",
         },
         backend: {
@@ -39,7 +39,7 @@ describe("service sessions", () => {
         `
         const fs = require("node:fs");
         if(!fs.existsSync("../web/build")) process.exit(3);
-        fs.writeFileSync("runtime",JSON.stringify([process.env.MODE, process.env.PUBLIC_API, process.env.CORS]));
+        fs.writeFileSync("runtime",JSON.stringify([process.env.MODE, process.env.PUBLIC_API, process.env.CORS, process.env.BACKEND_HOST]));
         setInterval(()=>{},1000);
       `,
       );
@@ -64,19 +64,19 @@ describe("service sessions", () => {
       await expect.poll(async () => await inspect("worker"), { timeout: 3000 }).toBe("preview");
       await expect
         .poll(async () => await inspect("api/runtime"))
-        .toBe('["preview",null,"https://studio.test:8443"]');
+        .toBe('["preview",null,"https://studio.test:8443",null]');
       await expect(inspect("web/build")).resolves.toBe("https://api.studio.test:8443/v1");
       await expect
         .poll(async () => await inspect("web/runtime"))
-        .toBe('["preview","https://api.studio.test:8443/v1",null]');
+        .toBe('["preview","https://api.studio.test:8443/v1",null,"api.studio.test"]');
       await expect(inspect("web/route")).resolves.toBe("studio");
       await expect(inspect("api/route")).resolves.toBe("api.studio");
       const [status, executed] = await Promise.all([
         run("status"),
-        run("exec", "node", "-p", "process.env.FRONTEND"),
+        run("exec", "node", "-p", "`${process.env.FRONTEND} ${process.env.FRONTEND_HOST}`"),
       ]);
       expect(status.stdout).toMatch(/Profile\s+preview/u);
-      expect(executed.stdout).toBe("https://studio.test:8443");
+      expect(executed.stdout).toBe("https://studio.test:8443 studio.test");
       const session = await store.running();
       await expect(packageScript(session, ["migrate"], [])).rejects.toThrow("web, backend, jobs");
       await expect(packageScript(session, ["api", "migrate"], [])).rejects.toThrow(

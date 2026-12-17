@@ -20,25 +20,33 @@ it.each(["own", "unrelated", "early exit"])(
   async (source) => {
     const { bin, env, root, store } = await createFixture({
       run: undefined,
-      env: { FRONTEND: "${web.url}" },
+      env: { FRONTEND: "${web.url}", FRONTEND_HOST: "${web.hostname}" },
       services: {
         web: {
           primary: true,
           build: "node build.cjs",
           run: "node web",
-          env: { API: "${api.url}" },
+          env: {
+            API: "${api.url}",
+            API_HOST: "${api.hostname}",
+            __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: "custom.test",
+          },
         },
         api: { run: "node api" },
-        jobs: { proxy: false, run: 'node -e "setInterval(()=>{},1000)"' },
+        jobs: {
+          proxy: false,
+          run: "node -e \"require('fs').writeFileSync('worker-hosts', process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS ?? '');setInterval(()=>{},1000)\"",
+        },
       },
     });
     vi.stubEnv("PATH", `${bin}${path.delimiter}${process.env.PATH}`);
     vi.stubEnv("LOCALTREE_STATE_DIR", env.LOCALTREE_STATE_DIR);
     vi.stubEnv("PORTLESS", "1");
     vi.stubEnv("OPENTUNNEL_API", "http://127.0.0.1:1");
+    vi.stubEnv("__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS", undefined);
     await writeFile(
       path.join(root, "build.cjs"),
-      'require("fs").writeFileSync("build", process.env.API)',
+      'require("fs").writeFileSync("build", JSON.stringify([process.env.API, process.env.API_HOST, process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS]))',
     );
     await writeExecutable(
       bin,
@@ -57,7 +65,7 @@ it.each(["own", "unrelated", "early exit"])(
           setInterval(() => {}, 1000);
         }
         res.setHeader("Connection", "close");
-        res.end(process.env.API || process.env.FRONTEND);
+        res.end(JSON.stringify([process.env.API || process.env.FRONTEND, process.env.__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS]));
       });
       server.listen(0, process.env.API ? "127.0.0.1" : "::1", () => {
         fs.writeFileSync(hostname, JSON.stringify({ hostname, pid:process.pid, port:server.address().port, url:"https://" + hostname }));
@@ -142,11 +150,22 @@ it.each(["own", "unrelated", "early exit"])(
       assert.ok(typeof active !== "number" && active.publicUrls);
       const { web, api } = active.publicUrls;
       assert.ok(web && api && web !== api);
+      const webHost = new URL(web).hostname;
+      const apiHost = new URL(api).hostname;
       expect(active.env.FRONTEND).toBe(web);
-      expect(await readFile(path.join(root, "build"), "utf8")).toBe(api);
+      expect(active.env.FRONTEND_HOST).toBe(webHost);
+      expect(JSON.parse(await readFile(path.join(root, "build"), "utf8"))).toEqual([
+        api,
+        apiHost,
+        "custom.test",
+      ]);
       const saved = await store.running();
       expect(saved.publicUrls).toEqual({ web, api });
-      expect(saved.packages?.web?.env).toEqual({ API: api });
+      expect(saved.packages?.web?.env).toEqual({
+        API: api,
+        API_HOST: apiHost,
+        __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: "custom.test",
+      });
       expect(saved.packages?.api?.env).toEqual({});
       expect(saved.services?.web).toBe("https://project.localhost");
       expect(JSON.stringify(saved)).not.toContain(identity.token);
@@ -157,8 +176,9 @@ it.each(["own", "unrelated", "early exit"])(
         const response = await fetch(`http://${attached[route]}`);
         return await response.text();
       };
-      expect(await visit(web)).toBe(api);
-      expect(await visit(api)).toBe(web);
+      expect(JSON.parse(await visit(web))).toEqual([api, `custom.test,${webHost}`]);
+      expect(JSON.parse(await visit(api))).toEqual([web, apiHost]);
+      await expect.poll(() => readFile(path.join(root, "worker-hosts"), "utf8")).toBe("");
       // The wrapper stays alive while an unrelated app takes the web server's old port.
       const { port } = JSON.parse(await readFile(path.join(root, "project.localhost"), "utf8"));
       const received = vi.fn();
