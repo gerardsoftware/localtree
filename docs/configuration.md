@@ -135,9 +135,9 @@ project or service `env`. For example, the [web service above](#services) gets `
 because its `env` defines it. Declaring the backend alone creates no such variable. Review any
 mappings suggested by `localtree init` before saving them.
 
-Use `${backend.url}` to reference an HTTP service by its key, even if it has a custom subdomain. Use
-`${postgres.host}` and `${postgres.port}` for [Compose bindings](docker-compose.md). Other strings
-such as `$HOME` stay literal.
+Use `${backend.url}` or `${backend.hostname}` to reference an HTTP service by its key, even if it
+has a custom subdomain. Use `${postgres.host}` and `${postgres.port}` for
+[Compose bindings](docker-compose.md). Other strings such as `$HOME` stay literal.
 
 ### Environment Variable Precedence
 
@@ -180,7 +180,7 @@ worktree hostname templates unset.
 ### Startup Order
 
 1. Resolve the profile and HTTP URLs. With [`--expose`](sessions.md#public-sessions), service URL
-   references use public URLs. Run `hooks.bootstrap` at the worktree root.
+   and hostname references use public values. Run `hooks.bootstrap` at the worktree root.
 2. Start Compose and wait for its services. Resolve container ports. Variables that need those ports
    become available after this step.
 3. Run `hooks.prepare` at the root with the resolved project variables, even without Compose.

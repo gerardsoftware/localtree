@@ -41,14 +41,14 @@ If startup fails or cleanup is pending, run \`localtree skills get recovery\`.`,
 - \`services\` maps a service key to a directory or an object. Each \`path\` defaults to the root. The optional \`build\` and \`run\` commands execute there. By default, \`run\` uses the package’s \`dev\` script.
 - Set \`primary: true\` on one HTTP service for the root hostname, or choose a \`subdomain\`. Omit both for a worker with \`proxy: false\`. Custom servers must listen on \`PORT\`.
 - Without \`services\`, a top-level \`run\` executes a shell command. A top-level \`build\` makes the root app a managed HTTP service.
-- \`env\` maps names to strings. Set application variables explicitly. See \`localtree skills get services\` for precedence. Reference an HTTP service by key with \`\${api.url}\` and containers with \`\${postgres.host}\` and \`\${postgres.port}\`.
+- \`env\` maps names to strings. Set application variables explicitly. See \`localtree skills get services\` for precedence. Reference an HTTP service by key with \`\${api.url}\` or \`\${api.hostname}\` and containers with \`\${postgres.host}\` and \`\${postgres.port}\`.
 - Localtree sets \`WORKSPACE_NAME\`, \`COMPOSE_PROJECT_NAME\`, and \`PORTLESS_PREFIX\` automatically for worktree isolation. You cannot override them.
 - \`compose: {}\` enables Docker Compose. Use \`compose.files\` and \`compose.profiles\` for lists of files and Docker profiles.
 - \`profiles\` maps names to overrides. Services, environment variables, and hooks merge by key. Compose settings replace the base settings. Use \`false\` to disable a service or Compose.
 
 ## Startup and cleanup
 
-1. Apply the selected profile, start the proxy for managed HTTP apps, and resolve their URLs. With \`--expose\`, URL references use public URLs.
+1. Apply the selected profile, start the proxy for managed HTTP apps, and resolve their URLs. With \`--expose\`, URL and hostname references use public values.
 2. Run \`hooks.bootstrap\` at the worktree root. Variables that reference container bindings are unavailable here.
 3. Start Compose, wait for containers to run or pass configured health checks, and resolve host ports.
 4. Run \`hooks.prepare\` at the root with resolved project variables, even without Compose. Use it for repeatable migrations. Verify the project’s seed policy before automating seeds.
@@ -80,7 +80,7 @@ Here, only \`web\` gets \`VITE_API_URL\` from Localtree because its configuratio
 - Both \`web\` and \`auth\` run in \`apps/web\`. The first uses the package’s \`dev\` script and the second starts the emulator. Portless wraps HTTP commands automatically.
 - A single HTTP service gets the root hostname by default. With several, mark one \`primary\` or use subdomains for all.
 - Set \`proxy: false\` for workers. Reference HTTP URLs by service key, even with a custom subdomain.
-- \`--expose\` resolves service URL references to public URLs and adds no environment variables. For Vite, map the app’s own URL (e.g. \`"APP_URL": "\${web.url}"\`) and allow its exact hostname in \`server.allowedHosts\` and any separate \`preview.allowedHosts\`.
+- \`--expose\` resolves service URL and hostname references to public values and adds each exposed app’s public hostname to \`__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS\` for Vite (combining existing entries requires Vite 8.1+). If \`preview.allowedHosts\` is set separately, an older Vite release already sets that variable, or another server checks hostnames, map \`\${web.hostname}\` in \`env\` and allow it in the server config.
 - Profiles inherit settings. Use \`false\` to disable a service or Compose. Replace references to disabled services.
 - Run \`localtree doctor <profile>\` and \`localtree start <profile>\`. Omit the profile for base settings.
 - Run \`localtree run <service> <script>\` to use the service’s directory, package manager, URLs, and Compose bindings. Use the service key even if the subdomain differs.

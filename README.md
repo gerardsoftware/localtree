@@ -69,9 +69,10 @@ Run `localtree start --expose` to share all managed HTTP apps through
 [OpenTunnel](https://github.com/anomalyco/opentunnel). Anyone with a public URL can reach that app.
 Review which apps you want to share before starting.
 
-Local URLs keep working. In your `env` settings, references like `${api.url}` now resolve to public
-URLs. `--expose` adds no environment variables. If your server checks hostnames, allow the public
-hostname in its configuration. See the [Vite example](docs/sessions.md#vite-hostnames).
+Local URLs keep working. In your `env` settings, references such as `${api.url}` and
+`${api.hostname}` resolve to public values. Localtree passes each exposed app’s public hostname to
+Vite through `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS`. If another server checks hostnames, pass
+`${<service>.hostname}` in `env`. See [Hostnames](docs/sessions.md#hostnames).
 
 Run `localtree status` to find both sets of URLs. Press Ctrl+C or run `localtree stop` to close the
 tunnel. See [Public Sessions](docs/sessions.md#public-sessions) for details.

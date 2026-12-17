@@ -38,7 +38,7 @@ function references(config: Config) {
           throw new Error(`Set ${variable} to a literal value before resolving routes.`);
         }
         if (
-          field === "url" &&
+          (field === "url" || field === "hostname") &&
           config.services &&
           Object.hasOwn(config.services, name) &&
           config.services[name]?.proxy !== false
@@ -50,7 +50,7 @@ function references(config: Config) {
           continue;
         }
         throw new Error(
-          `Cannot resolve ${token} for ${variable}. Use a proxied service URL or a Compose host or port.`,
+          `Cannot resolve ${token} for ${variable}. Use a proxied service URL or hostname, or a Compose host or port.`,
         );
       }
     }
@@ -66,8 +66,12 @@ function environment(env: Environment, urls: Environment, bindings?: Bindings) {
     const resolved = value.replaceAll(Reference, (token: string, name: string, field: string) => {
       const binding = bindings && Object.hasOwn(bindings, name) ? bindings[name] : undefined;
       const url = Object.hasOwn(urls, name) ? urls[name] : undefined;
-      let replacement = url;
-      if (field === "host") {
+      let replacement: string | undefined;
+      if (field === "url") {
+        replacement = url;
+      } else if (field === "hostname") {
+        replacement = url ? new URL(url).hostname : undefined;
+      } else if (field === "host") {
         replacement = binding?.host;
       } else if (field === "port") {
         replacement = binding?.port;
